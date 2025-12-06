@@ -1,0 +1,395 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local LOCAL_PLAYER = Players.LocalPlayer
+local CLIENT_DATA_FOLDER = ReplicatedStorage:WaitForChild("Client_Data")
+
+-- Function to create BillboardGui for a player
+local function createBillboard(player, bank, money)
+    local character = player.Character
+    if not character then return end
+    
+    local head = character:FindFirstChild("Head")
+    if not head then return end
+    
+    local existingGui = head:FindFirstChild("MoneyBillboard")
+    if existingGui then existingGui:Destroy() end
+    
+    local billboard = Instance.new("BillboardGui")
+    billboard.Name = "MoneyBillboard"
+    billboard.Adornee = head
+    billboard.Size = UDim2.new(0, 100, 0, 50)
+    billboard.StudsOffset = Vector3.new(0, 3, 0)
+    billboard.AlwaysOnTop = true
+
+    local textLabel = Instance.new("TextLabel")
+    textLabel.Size = UDim2.new(1,0,1,0)
+    textLabel.BackgroundTransparency = 1
+    textLabel.TextColor3 = Color3.new(1,1,1)
+    textLabel.TextStrokeColor3 = Color3.new(0,0,0)
+    textLabel.TextStrokeTransparency = 0
+    textLabel.TextScaled = true
+    textLabel.Text = "Bank: "..bank.Value.." | Money: "..money.Value
+    textLabel.Parent = billboard
+
+    billboard.Parent = head
+
+    -- Update text every frame
+    local conn
+    conn = RunService.RenderStepped:Connect(function()
+        if not character.Parent then
+            conn:Disconnect()
+            return
+        end
+
+        local distance = (LOCAL_PLAYER.Character and LOCAL_PLAYER.Character:FindFirstChild("HumanoidRootPart") 
+            and (head.Position - LOCAL_PLAYER.Character.HumanoidRootPart.Position).Magnitude) or 0
+
+        billboard.Enabled = distance <= 100
+        textLabel.Text = "Bank: "..bank.Value.." | Money: "..money.Value
+    end)
+end
+
+-- Function to handle a player
+local function handlePlayer(player)
+    -- Wait for character and head
+    player.CharacterAdded:Connect(function(char)
+        local usernameClientName = player.Name.."_Client"
+        local clientFolder = CLIENT_DATA_FOLDER:FindFirstChild(usernameClientName)
+        if clientFolder then
+            local bank = clientFolder:FindFirstChild("Bank")
+            local money = clientFolder:FindFirstChild("Money")
+            if bank and money then
+                createBillboard(player, bank, money)
+            end
+        end
+    end)
+
+    -- If player already has a character
+    if player.Character then
+        local usernameClientName = player.Name.."_Client"
+        local clientFolder = CLIENT_DATA_FOLDER:FindFirstChild(usernameClientName)
+        if clientFolder then
+            local bank = clientFolder:FindFirstChild("Bank")
+            local money = clientFolder:FindFirstChild("Money")
+            if bank and money then
+                createBillboard(player, bank, money)
+            end
+        end
+    end
+end
+
+-- Connect for all players
+for _, player in ipairs(Players:GetPlayers()) do
+    handlePlayer(player)
+end
+
+-- Listen for new players
+Players.PlayerAdded:Connect(handlePlayer)
+
+-- Remove Billboard when player leaves
+Players.PlayerRemoving:Connect(function(player)
+    if player.Character then
+        local head = player.Character:FindFirstChild("Head")
+        if head then
+            local gui = head:FindFirstChild("MoneyBillboard")
+            if gui then gui:Destroy() end
+        end
+    end
+end)
+
+-- -----------------------
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local LOCAL_PLAYER = Players.LocalPlayer
+
+-- Function that creates Billboard under player
+local function createToolsBillboard(player)
+	local charFolder = Workspace:WaitForChild("Characters", 10)
+	local character = charFolder:FindFirstChild(player.Name)
+	if not character then return end
+
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+
+	local existing = root:FindFirstChild("ToolsBillboard")
+	if existing then existing:Destroy() end
+
+	local backpackFolder = player:FindFirstChild("Backpack")
+	if not backpackFolder then return end
+
+	local billboard = Instance.new("BillboardGui")
+	billboard.Name = "ToolsBillboard"
+	billboard.Adornee = root
+	billboard.Size = UDim2.new(0, 300, 0, 40)
+	billboard.StudsOffset = Vector3.new(0, -4, 0) -- UNDER player
+	billboard.AlwaysOnTop = true
+	billboard.MaxDistance = 150 -- hides automatically after ~100 studs
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, 0, 1, 0)
+	label.BackgroundTransparency = 1
+	label.TextScaled = true
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.TextStrokeTransparency = 0
+	label.TextStrokeColor3 = Color3.new(0, 0, 0)
+	label.Text = ""
+	label.Parent = billboard
+
+	billboard.Parent = root
+
+	-- Update constantly
+	RunService.RenderStepped:Connect(function()
+		if not character.Parent then
+			if billboard then billboard:Destroy() end
+			return
+		end
+
+		local localChar = LOCAL_PLAYER.Character
+		local localRoot = localChar and localChar:FindFirstChild("HumanoidRootPart")
+		if not localRoot then return end
+
+		local distance = (root.Position - localRoot.Position).Magnitude
+		billboard.Enabled = distance <= 100
+
+		-- Update list of tools
+		local tools = {}
+		for _, item in ipairs(backpackFolder:GetChildren()) do
+			table.insert(tools, item.Name)
+		end
+		label.Text = "Tools: " .. table.concat(tools, ", ")
+	end)
+end
+
+-- Function to handle each player
+local function setupPlayer(player)
+	-- Character may already exist
+	task.spawn(function()
+		createToolsBillboard(player)
+	end)
+
+	-- When player respawns, reload Billboard
+	player.CharacterAdded:Connect(function()
+		task.wait(0.5) -- slight delay to let model load in Characters folder
+		createToolsBillboard(player)
+	end)
+end
+
+-- Setup for all current players
+for _, plr in ipairs(Players:GetPlayers()) do
+	if plr ~= LOCAL_PLAYER then
+		setupPlayer(plr)
+	end
+end
+
+-- Setup for future players
+Players.PlayerAdded:Connect(function(plr)
+	if plr ~= LOCAL_PLAYER then
+		setupPlayer(plr)
+	end
+end)
+
+-- Cleanup when a player leaves
+Players.PlayerRemoving:Connect(function(plr)
+	local charFolder = Workspace:FindFirstChild("Characters")
+	if charFolder then
+		local char = charFolder:FindFirstChild(plr.Name)
+		if char then
+			local root = char:FindFirstChild("HumanoidRootPart")
+			if root then
+				local gui = root:FindFirstChild("ToolsBillboard")
+				if gui then gui:Destroy() end
+			end
+		end
+	end
+end)
+
+-- -------------
+
+--// LocalScript - Modern Staff Online Panel
+
+-- FOLDER TO CHECK
+local charactersFolder = workspace:WaitForChild("Characters")
+
+-- STAFF LIST
+local StaffMembers = {
+	["I_nitiator"] = "I_nitiator (Dev)",
+	["kill4spree"] = "spree (Dev)",
+	["heartcryush"] = "PARAZYTE (Mod)",
+	["kill4python"] = "python (Dev)",
+	["EucharisticBlood"] = "Holy (Owner)",
+	["MayoOutTheJar"] = "Mayo (Mod)",
+	["Lord_Marshal"] = "Lord_Marshal (Mod)",
+	["hautaruhtinas"] = "hautaruhtinas (Mod)",
+	["cetnikrog"] = "Kazam (Head Mod)",
+}
+
+---------------------------------------------------------------------
+-- UI CREATION
+---------------------------------------------------------------------
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "StaffOnlineUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = game.Players.LocalPlayer:WaitForChild("PlayerGui")
+
+local Panel = Instance.new("Frame")
+Panel.Name = "Panel"
+Panel.Size = UDim2.new(0, 260, 0, 350)
+Panel.Position = UDim2.new(0.02, 0, 0.25, 0)
+Panel.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+Panel.BorderSizePixel = 0
+Panel.Active = true
+Panel.Draggable = true
+Panel.Parent = ScreenGui
+
+local UICorner = Instance.new("UICorner", Panel)
+UICorner.CornerRadius = UDim.new(0, 10)
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 40)
+Title.BackgroundTransparency = 1
+Title.Text = "Staff Online"
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 22
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.Parent = Panel
+
+local List = Instance.new("Frame")
+List.Name = "List"
+List.Size = UDim2.new(1, -10, 1, -50)
+List.Position = UDim2.new(0, 5, 0, 45)
+List.BackgroundTransparency = 1
+List.Parent = Panel
+
+local UIListLayout = Instance.new("UIListLayout", List)
+UIListLayout.Padding = UDim.new(0, 6)
+UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+---------------------------------------------------------------------
+-- FUNCTION: Create a staff line
+---------------------------------------------------------------------
+
+local StaffLines = {}
+
+local function CreateStaffLine(username, display)
+	local Line = Instance.new("Frame")
+	Line.Size = UDim2.new(1, 0, 0, 35)
+	Line.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+	Line.BorderSizePixel = 0
+	Line.Parent = List
+
+	local corner = Instance.new("UICorner", Line)
+	corner.CornerRadius = UDim.new(0, 8)
+
+	local NameLabel = Instance.new("TextLabel")
+	NameLabel.BackgroundTransparency = 1
+	NameLabel.Size = UDim2.new(0.7, 0, 1, 0)
+	NameLabel.Position = UDim2.new(0.03, 0, 0, 0)
+	NameLabel.Font = Enum.Font.Gotham
+	NameLabel.TextSize = 18
+	NameLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+	NameLabel.Text = display
+	NameLabel.TextXAlignment = Enum.TextXAlignment.Left
+	NameLabel.Parent = Line
+
+	local Status = Instance.new("TextLabel")
+	Status.BackgroundTransparency = 1
+	Status.Size = UDim2.new(0.25, 0, 1, 0)
+	Status.Position = UDim2.new(0.72, 0, 0, 0)
+	Status.Font = Enum.Font.GothamBold
+	Status.TextSize = 16
+	Status.TextXAlignment = Enum.TextXAlignment.Right
+	Status.Parent = Line
+
+	StaffLines[username] = {
+		line = Line,
+		status = Status
+	}
+
+	return Line
+end
+
+---------------------------------------------------------------------
+-- UPDATE FUNCTION
+---------------------------------------------------------------------
+
+local function UpdateStatus(username)
+	local info = StaffLines[username]
+	if not info then return end
+
+	local isOnline = charactersFolder:FindFirstChild(username)
+
+	if isOnline then
+		info.status.Text = "ONLINE"
+		info.status.TextColor3 = Color3.fromRGB(0, 255, 100)
+	else
+		info.status.Text = "OFFLINE"
+		info.status.TextColor3 = Color3.fromRGB(255, 80, 80)
+	end
+end
+
+---------------------------------------------------------------------
+-- INITIALIZE LIST
+---------------------------------------------------------------------
+
+for username, display in pairs(StaffMembers) do
+	CreateStaffLine(username, display)
+	UpdateStatus(username)
+end
+
+---------------------------------------------------------------------
+-- EVENTS
+---------------------------------------------------------------------
+
+charactersFolder.ChildAdded:Connect(function(child)
+	if StaffMembers[child.Name] then
+		UpdateStatus(child.Name)
+	end
+end)
+
+charactersFolder.ChildRemoved:Connect(function(child)
+	if StaffMembers[child.Name] then
+		UpdateStatus(child.Name)
+	end
+end)
+
+
+
+local Players = game:GetService("Players")
+
+-- Function to create highlight for a character
+local function setupHighlight(char, plr)
+	if not char or char:FindFirstChild("TeamHighlight") then return end
+
+	local highlight = Instance.new("Highlight")
+	highlight.Name = "TeamHighlight"
+	highlight.FillTransparency = 0.3
+	highlight.OutlineTransparency = 0
+	highlight.FillColor = plr.TeamColor.Color
+	highlight.OutlineColor = plr.TeamColor.Color
+	highlight.Enabled = true
+	highlight.Parent = char
+end
+
+-- Connect for existing players
+for _, plr in ipairs(Players:GetPlayers()) do
+	if plr.Character then
+		setupHighlight(plr.Character, plr)
+	end
+
+	plr.CharacterAdded:Connect(function(char)
+		setupHighlight(char, plr)
+	end)
+end
+
+-- Connect for new players joining
+Players.PlayerAdded:Connect(function(plr)
+	plr.CharacterAdded:Connect(function(char)
+		setupHighlight(char, plr)
+	end)
+end)
