@@ -393,3 +393,161 @@ Players.PlayerAdded:Connect(function(plr)
 		setupHighlight(char, plr)
 	end)
 end)
+
+-- TPWalk Button-Based System (Advanced UI)
+-- Minimal change: GUI persists after death (ResetOnSpawn = false)
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local hrp = character:WaitForChild("HumanoidRootPart")
+
+player.CharacterAdded:Connect(function(char)
+	character = char
+	humanoid = char:WaitForChild("Humanoid")
+	hrp = char:WaitForChild("HumanoidRootPart")
+end)
+
+----------------------------------------------------------
+-- TPWalk System
+----------------------------------------------------------
+local tpLevel = 0
+local maxLevel = 3.2       -- ★ MAX SPEED LIMIT
+local studsPerLevel = 32
+local tpSpeed = 0
+
+local function clampLevel()
+	tpLevel = math.clamp(tpLevel, 0, maxLevel)
+end
+
+local function updateSpeed()
+	clampLevel()
+	tpSpeed = tpLevel * studsPerLevel
+end
+
+updateSpeed()
+
+----------------------------------------------------------
+-- UI BUILD
+----------------------------------------------------------
+-- Parent explicitly to PlayerGui and prevent reset on spawn so UI stays after death
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "TPWalkUI"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 300, 0, 240)
+frame.Position = UDim2.new(0, 60, 0, 60)
+frame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+frame.BackgroundTransparency = 0.2
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Draggable = true
+frame.Parent = screenGui
+
+-- RGB Stroke
+local stroke = Instance.new("UIStroke")
+stroke.Thickness = 2
+stroke.Parent = frame
+
+local hue = 0
+RunService.RenderStepped:Connect(function()
+	hue = (hue + 1) % 360
+	stroke.Color = Color3.fromHSV(hue/360, 1, 1)
+end)
+
+----------------------------------------------------------
+-- SPEED DISPLAY
+----------------------------------------------------------
+local speedLabel = Instance.new("TextLabel")
+speedLabel.Size = UDim2.new(1, 0, 0, 40)
+speedLabel.Position = UDim2.new(0, 0, 0, 5)
+speedLabel.BackgroundTransparency = 1
+speedLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+speedLabel.TextScaled = true
+speedLabel.Text = "Speed: 0.0"
+speedLabel.Parent = frame
+
+local function refreshLabel()
+	speedLabel.Text = string.format("Speed: %.1f / %.1f", tpLevel, maxLevel)
+end
+
+refreshLabel()
+
+----------------------------------------------------------
+-- Button helper
+----------------------------------------------------------
+local function makeBtn(text, yOrder, callback)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, -40, 0, 40)
+	btn.Position = UDim2.new(0, 20, 0, (yOrder - 1) * 45 + 55)
+	btn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+	btn.BackgroundTransparency = 0.3
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.TextScaled = true
+	btn.Text = text
+	btn.Parent = frame
+
+	btn.MouseButton1Click:Connect(callback)
+end
+
+----------------------------------------------------------
+-- BUTTONS
+----------------------------------------------------------
+makeBtn("+0.1", 1, function()
+	tpLevel = tpLevel + 0.1
+	updateSpeed()
+	refreshLabel()
+end)
+
+makeBtn("-0.1", 2, function()
+	tpLevel = tpLevel - 0.1
+	updateSpeed()
+	refreshLabel()
+end)
+
+makeBtn("+0.5", 3, function()
+	tpLevel = tpLevel + 0.5
+	updateSpeed()
+	refreshLabel()
+end)
+
+makeBtn("-0.5", 4, function()
+	tpLevel = tpLevel - 0.5
+	updateSpeed()
+	refreshLabel()
+end)
+
+makeBtn("Reset", 5, function()
+	tpLevel = 0
+	updateSpeed()
+	refreshLabel()
+end)
+
+----------------------------------------------------------
+-- UI Toggle (F5)
+----------------------------------------------------------
+UserInputService.InputBegan:Connect(function(input, gp)
+	if gp then return end
+	if input.KeyCode == Enum.KeyCode.F5 then
+		frame.Visible = not frame.Visible
+	end
+end)
+
+----------------------------------------------------------
+-- TPWalk Movement
+----------------------------------------------------------
+RunService.Heartbeat:Connect(function(dt)
+	if tpSpeed <= 0 then return end
+	if not hrp or not humanoid then return end
+
+	local dir = humanoid.MoveDirection
+	if dir.Magnitude == 0 then return end
+
+	hrp.CFrame += Vector3.new(dir.X, 0, dir.Z) * (tpSpeed * dt)
+end)
